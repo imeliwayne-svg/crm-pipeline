@@ -1,0 +1,1632 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CRM Pipeline Monitor — SiCepat Ekspres B2B</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        brand: {
+                            50: '#fef2f2',
+                            100: '#fee2e2',
+                            500: '#ef4444',
+                            600: '#dc2626',
+                            700: '#b91c1c',
+                            800: '#991b1b',
+                            900: '#7f1d1d',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Custom Scrollbar for Kanban */
+        .kanban-scroll::-webkit-scrollbar {
+            height: 8px;
+            width: 6px;
+        }
+        .kanban-scroll::-webkit-scrollbar-track {
+            background: #f1f5f9;
+            border-radius: 4px;
+        }
+        .kanban-scroll::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 4px;
+        }
+        .kanban-scroll::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+        .dragging {
+            opacity: 0.4;
+            transform: scale(0.98);
+        }
+        .drag-over {
+            background-color: #fee2e2 !important;
+            border: 2px dashed #dc2626 !important;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(6px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .animate-fade-in {
+            animation: fadeIn 0.25s ease-out forwards;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 font-sans antialiased min-h-screen flex flex-col">
+
+    <!-- Top Navigation & Header -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
+        <div class="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex flex-col md:flex-row md:items-center md:justify-between py-3 gap-3">
+                <!-- Branding -->
+                <div class="flex items-center justify-between">
+                    <div class="flex items-center gap-3">
+                        <div class="w-10 h-10 rounded-xl bg-brand-600 flex items-center justify-center text-white shadow-md shadow-brand-600/20">
+                            <i data-lucide="package-check" class="w-6 h-6"></i>
+                        </div>
+                        <div>
+                            <h1 class="text-lg sm:text-xl font-bold text-slate-900 leading-tight flex items-center gap-2">
+                                CRM Pipeline Monitor
+                                <span class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-brand-50 text-brand-700 border border-brand-200">
+                                    SiCepat B2B
+                                </span>
+                            </h1>
+                            <p class="text-xs text-slate-500">Dashboard Account Manager • Logistics & Corporate Sales</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Search, Filter & Actions -->
+                <div class="flex flex-wrap items-center gap-2 sm:gap-3">
+                    <!-- Search Input -->
+                    <div class="relative flex-1 sm:flex-initial min-w-[180px] sm:w-60">
+                        <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+                        <input type="text" id="searchInput" placeholder="Cari klien, PIC, atau layanan..." 
+                            class="w-full pl-9 pr-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-600 transition-all">
+                    </div>
+
+                    <!-- Stage Filter -->
+                    <select id="stageFilter" class="px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-600 text-slate-700">
+                        <option value="ALL">Semua Stage</option>
+                        <option value="Qualification">Qualification / Discovery (25%)</option>
+                        <option value="Proposal">Proposal / Rate Card Sent (50%)</option>
+                        <option value="Negotiation">Negotiation / PKS Review (75%)</option>
+                        <option value="Closed-Won">Closed Won (100%)</option>
+                        <option value="Closed-Lost">Closed Lost (0%)</option>
+                    </select>
+
+                    <!-- Export CSV Button -->
+                    <button onclick="exportToCSV()" class="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 active:scale-[0.98] transition-all" title="Ekspor data ke CSV">
+                        <i data-lucide="download" class="w-4 h-4 text-slate-500"></i>
+                        <span class="hidden sm:inline">Ekspor CSV</span>
+                    </button>
+
+                    <!-- Data & Backup Dropdown Menu -->
+                    <div class="relative" id="dataMenuContainer">
+                        <button type="button" onclick="toggleDataMenu(event)" class="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 active:scale-[0.98] transition-all" title="Menu Data, Backup & Restore">
+                            <i data-lucide="database" class="w-4 h-4 text-slate-500"></i>
+                            <span class="hidden sm:inline">Data & Backup</span>
+                            <i data-lucide="chevron-down" class="w-3.5 h-3.5 text-slate-400"></i>
+                        </button>
+                        <div id="dataMenuDropdown" class="hidden absolute right-0 mt-2 w-60 bg-white rounded-xl shadow-xl border border-slate-200 py-1.5 z-50 animate-fade-in">
+                            <button type="button" onclick="exportToCSV(); closeDataMenu();" class="w-full px-3.5 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-50 flex items-center gap-2.5">
+                                <i data-lucide="file-spreadsheet" class="w-4 h-4 text-emerald-600"></i>
+                                Export CSV (Laporan)
+                            </button>
+                            <button type="button" onclick="exportBackupJSON(); closeDataMenu();" class="w-full px-3.5 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-50 flex items-center gap-2.5">
+                                <i data-lucide="download-cloud" class="w-4 h-4 text-sky-600"></i>
+                                Backup Data (JSON)
+                            </button>
+                            <button type="button" onclick="triggerImportJSON(); closeDataMenu();" class="w-full px-3.5 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-50 flex items-center gap-2.5">
+                                <i data-lucide="upload-cloud" class="w-4 h-4 text-indigo-600"></i>
+                                Restore / Import (JSON)
+                            </button>
+                            <button type="button" id="menuRestoreSnapshotBtn" onclick="restoreLastBackup(); closeDataMenu();" class="hidden w-full px-3.5 py-2 text-left text-xs font-semibold text-amber-700 bg-amber-50/70 hover:bg-amber-100/70 flex items-center gap-2.5">
+                                <i data-lucide="rotate-ccw" class="w-4 h-4 text-amber-600"></i>
+                                Pulihkan Backup Terakhir
+                            </button>
+                            <div class="my-1 border-t border-slate-100"></div>
+                            <button type="button" onclick="openResetModal(); closeDataMenu();" class="w-full px-3.5 py-2 text-left text-xs font-semibold text-red-600 hover:bg-red-50 flex items-center gap-2.5">
+                                <i data-lucide="refresh-cw" class="w-4 h-4 text-red-500"></i>
+                                Reset Data Demo
+                            </button>
+                        </div>
+                        <input type="file" id="importJsonInput" accept="application/json,.json" class="hidden" onchange="handleImportJSON(event)">
+                    </div>
+
+                    <!-- Add Deal Button -->
+                    <button onclick="openDealModal()" class="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-white bg-brand-600 rounded-lg hover:bg-brand-700 shadow-sm shadow-brand-600/30 active:scale-[0.98] transition-all">
+                        <i data-lucide="plus" class="w-4 h-4"></i>
+                        <span>Tambah Prospek</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-1 max-w-[1600px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+        <!-- KPI Summary Cards -->
+        <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <!-- Total Nilai Pipeline -->
+            <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm flex flex-col justify-between">
+                <div class="flex items-start justify-between">
+                    <div>
+                        <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Total Nilai Pipeline</p>
+                        <h3 id="kpiTotalPipeline" class="text-2xl font-bold text-slate-900 mt-1.5">Rp 0</h3>
+                    </div>
+                    <div class="p-2.5 rounded-xl bg-slate-100 text-slate-700">
+                        <i data-lucide="briefcase" class="w-5 h-5"></i>
+                    </div>
+                </div>
+                <div class="mt-4 flex items-center text-xs text-slate-500">
+                    <span id="kpiTotalDealsCount" class="font-semibold text-slate-700 mr-1">0</span> total prospek aktif & selesai
+                </div>
+            </div>
+
+            <!-- Nilai Tertutup / Closed-Won -->
+            <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm flex flex-col justify-between">
+                <div class="flex items-start justify-between">
+                    <div>
+                        <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Closed-Won (IDR)</p>
+                        <h3 id="kpiClosedWon" class="text-2xl font-bold text-emerald-600 mt-1.5">Rp 0</h3>
+                    </div>
+                    <div class="p-2.5 rounded-xl bg-emerald-50 text-emerald-600">
+                        <i data-lucide="check-circle-2" class="w-5 h-5"></i>
+                    </div>
+                </div>
+                <div class="mt-4 flex items-center text-xs text-slate-500">
+                    <span id="kpiWonDealsCount" class="font-semibold text-emerald-600 mr-1">0</span> deal berhasil dimenangkan
+                </div>
+            </div>
+
+            <!-- Target Pipeline & Progress -->
+            <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm flex flex-col justify-between">
+                <div class="flex items-start justify-between">
+                    <div class="w-full pr-2">
+                        <div class="flex items-center justify-between">
+                            <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Target Pipeline</p>
+                            <button onclick="openTargetModal()" class="text-xs font-medium text-brand-600 hover:text-brand-700 flex items-center gap-1">
+                                <i data-lucide="edit-2" class="w-3 h-3"></i> Edit
+                            </button>
+                        </div>
+                        <h3 id="kpiTargetAmount" class="text-2xl font-bold text-slate-900 mt-1.5">Rp 0</h3>
+                    </div>
+                    <div class="p-2.5 rounded-xl bg-brand-50 text-brand-600 shrink-0">
+                        <i data-lucide="target" class="w-5 h-5"></i>
+                    </div>
+                </div>
+                <div class="mt-4">
+                    <div class="flex items-center justify-between text-xs mb-1.5">
+                        <span class="text-slate-500">Pencapaian Won</span>
+                        <span id="kpiTargetPercent" class="font-bold text-slate-800">0%</span>
+                    </div>
+                    <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+                        <div id="kpiTargetBar" class="h-full bg-brand-600 rounded-full transition-all duration-500" style="width: 0%"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Win Rate & Prospek Aktif -->
+            <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm flex flex-col justify-between">
+                <div class="flex items-start justify-between">
+                    <div>
+                        <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Win Rate</p>
+                        <h3 id="kpiWinRate" class="text-2xl font-bold text-slate-900 mt-1.5">0%</h3>
+                    </div>
+                    <div class="p-2.5 rounded-xl bg-amber-50 text-amber-600">
+                        <i data-lucide="trending-up" class="w-5 h-5"></i>
+                    </div>
+                </div>
+                <div class="mt-4 flex items-center justify-between text-xs text-slate-500">
+                    <span>Prospek Aktif: <strong id="kpiActiveDeals" class="text-slate-800">0</strong></span>
+                    <span id="kpiWeightedValue" class="text-slate-600 font-medium" title="Estimasi Weighted Pipeline">W: Rp 0</span>
+                </div>
+            </div>
+        </section>
+
+        <!-- Charts Visualization Section -->
+        <section class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+            <!-- Stage Distribution Chart -->
+            <div class="lg:col-span-2 bg-white rounded-2xl p-5 border border-slate-200 shadow-sm">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+                    <div>
+                        <h2 class="text-base font-bold text-slate-900">Distribusi Pipeline per Stage</h2>
+                        <p class="text-xs text-slate-500">Total nilai estimasi (dalam Juta IDR) pada setiap tahapan</p>
+                    </div>
+                    <div class="flex items-center gap-1 bg-slate-100 p-1 rounded-lg text-xs font-medium">
+                        <button id="chartMetricValue" onclick="setChartMetric('value')" class="px-2.5 py-1 rounded-md bg-white text-slate-900 shadow-sm transition-all">Nilai (Rp)</button>
+                        <button id="chartMetricCount" onclick="setChartMetric('count')" class="px-2.5 py-1 rounded-md text-slate-600 hover:text-slate-900 transition-all">Jumlah Deal</button>
+                    </div>
+                </div>
+                <div class="relative h-64 w-full">
+                    <canvas id="stageChart"></canvas>
+                </div>
+            </div>
+
+            <!-- Service Category Chart -->
+            <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm flex flex-col">
+                <div class="mb-4">
+                    <h2 class="text-base font-bold text-slate-900">Revenue per Layanan</h2>
+                    <p class="text-xs text-slate-500">Komposisi estimasi nilai berdasarkan produk</p>
+                </div>
+                <div class="relative h-56 w-full flex-1 flex items-center justify-center">
+                    <canvas id="serviceChart"></canvas>
+                </div>
+            </div>
+        </section>
+
+        <!-- Pipeline View Tabs & Container -->
+        <section class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+            <!-- Tab Header -->
+            <div class="px-5 py-3.5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-50/50">
+                <div class="flex items-center gap-2">
+                    <button id="tabKanban" onclick="switchView('kanban')" class="inline-flex items-center gap-2 px-3.5 py-2 text-sm font-semibold rounded-lg bg-slate-900 text-white shadow-sm transition-all">
+                        <i data-lucide="kanban" class="w-4 h-4"></i>
+                        Kanban Board
+                    </button>
+                    <button id="tabTable" onclick="switchView('table')" class="inline-flex items-center gap-2 px-3.5 py-2 text-sm font-semibold rounded-lg text-slate-600 hover:bg-slate-200/70 transition-all">
+                        <i data-lucide="table-2" class="w-4 h-4"></i>
+                        List / Table View
+                    </button>
+                </div>
+                <div class="text-xs text-slate-500 flex items-center gap-2">
+                    <span class="hidden sm:inline">💡 Tips: Tarik & lepas kartu pada Kanban untuk mengubah stage & probabilitas otomatis.</span>
+                    <button onclick="openResetModal()" class="text-slate-500 hover:text-brand-600 underline font-medium ml-2">Reset Data Demo</button>
+                </div>
+            </div>
+
+            <!-- Auto-Probability Legend Bar -->
+            <div id="probLegendBar" class="px-5 py-2.5 bg-slate-50 border-b border-slate-200/80 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                <div class="flex flex-wrap items-center gap-2">
+                    <span class="font-semibold text-slate-600 flex items-center gap-1 mr-1">
+                        <i data-lucide="sparkles" class="w-3.5 h-3.5 text-brand-600"></i>
+                        Bobot Probabilitas Otomatis:
+                    </span>
+                    <div id="probLegendItems" class="flex flex-wrap items-center gap-1.5">
+                        <!-- Rendered dynamically -->
+                    </div>
+                </div>
+                <button onclick="openTargetModal()" class="text-brand-600 hover:text-brand-700 font-semibold flex items-center gap-1 hover:underline">
+                    <i data-lucide="sliders-horizontal" class="w-3 h-3"></i>
+                    Atur Bobot & Target
+                </button>
+            </div>
+
+            <!-- Kanban Board View -->
+            <div id="kanbanView" class="p-4 overflow-x-auto kanban-scroll">
+                <div id="kanbanBoard" class="flex gap-4 min-w-max pb-2">
+                    <!-- Columns will be rendered dynamically by JS -->
+                </div>
+            </div>
+
+            <!-- Table View -->
+            <div id="tableView" class="hidden overflow-x-auto">
+                <table class="w-full text-left border-collapse">
+                    <thead>
+                        <tr class="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-500 uppercase tracking-wider">
+                            <th class="px-5 py-3.5">Perusahaan / Klien</th>
+                            <th class="px-5 py-3.5">PIC & Kontak</th>
+                            <th class="px-5 py-3.5">Layanan</th>
+                            <th class="px-5 py-3.5 text-right">Estimasi / Bulan</th>
+                            <th class="px-5 py-3.5 text-center">Probabilitas</th>
+                            <th class="px-5 py-3.5">Target Closing</th>
+                            <th class="px-5 py-3.5">Stage</th>
+                            <th class="px-5 py-3.5 text-right">Aksi</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tableBody" class="divide-y divide-slate-100 text-sm">
+                        <!-- Rows will be rendered dynamically by JS -->
+                    </tbody>
+                </table>
+                <div id="tableEmptyState" class="hidden py-12 text-center text-slate-400">
+                    <i data-lucide="inbox" class="w-10 h-10 mx-auto mb-2 opacity-50"></i>
+                    <p class="text-sm font-medium">Tidak ada data prospek yang sesuai dengan filter.</p>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- Footer -->
+    <footer class="max-w-[1600px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-4 text-center sm:text-left text-xs text-slate-400 flex flex-col sm:flex-row justify-between items-center gap-2">
+        <p>© 2026 CRM Pipeline Monitor • Internal Tool untuk Account Manager SiCepat Ekspres B2B.</p>
+        <p>Semua data tersimpan secara lokal di browser Anda (localStorage).</p>
+    </footer>
+
+    <!-- Modal: Add / Edit Deal -->
+    <div id="dealModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
+        <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-2xl max-h-[90vh] flex flex-col animate-fade-in overflow-hidden">
+            <div class="px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+                <h3 id="modalTitle" class="text-lg font-bold text-slate-900">Tambah Prospek Baru</h3>
+                <button onclick="closeDealModal()" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200 transition-colors">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            <form id="dealForm" onsubmit="saveDeal(event)" class="p-6 overflow-y-auto space-y-4">
+                <input type="hidden" id="dealId">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div class="sm:col-span-2">
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Nama Perusahaan / Klien <span class="text-brand-600">*</span></label>
+                        <input type="text" id="dealCompany" required placeholder="Contoh: PT Family Herbal Nusantara" 
+                            class="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-600">
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Nama PIC <span class="text-brand-600">*</span></label>
+                        <input type="text" id="dealPic" required placeholder="Contoh: Budi Santoso" 
+                            class="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-600">
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">No. WA / Email <span class="text-brand-600">*</span></label>
+                        <input type="text" id="dealContact" required placeholder="0812-xxxx / email@klien.com" 
+                            class="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-600">
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Jenis Layanan</label>
+                        <select id="dealService" class="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-600 bg-white">
+                            <option value="Express/Reguler">Express / Reguler</option>
+                            <option value="Cargo/Koli Besar">Cargo / Koli Besar</option>
+                            <option value="Corporate/API">Corporate / API</option>
+                        </select>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Estimasi Nilai / Bulan (IDR) <span class="text-brand-600">*</span></label>
+                        <input type="number" id="dealValue" required min="0" step="100000" placeholder="Contoh: 50000000" 
+                            class="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-600">
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Stage Pipeline</label>
+                        <select id="dealStage" onchange="syncModalProbability()" class="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-600 bg-white">
+                            <option value="Qualification">Qualification / Discovery</option>
+                            <option value="Proposal">Proposal / Rate Card Sent</option>
+                            <option value="Negotiation">Negotiation / PKS Review</option>
+                            <option value="Closed-Won">Closed Won</option>
+                            <option value="Closed-Lost">Closed Lost</option>
+                        </select>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Target Closing Date <span class="text-brand-600">*</span></label>
+                        <input type="date" id="dealClosingDate" required 
+                            class="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-600">
+                    </div>
+
+                    <div class="sm:col-span-2 bg-slate-50 border border-slate-200 rounded-xl p-3.5">
+                        <div class="flex items-center justify-between mb-1.5">
+                            <label class="flex items-center gap-1.5 text-xs font-semibold text-slate-700">
+                                <i data-lucide="lock" class="w-3.5 h-3.5 text-slate-400"></i>
+                                Probabilitas Closing
+                                <span class="px-1.5 py-0.5 text-[10px] font-semibold bg-brand-50 text-brand-700 border border-brand-200 rounded-md">Otomatis sesuai stage</span>
+                            </label>
+                            <span id="probValueLabel" class="text-sm font-extrabold text-brand-600">10%</span>
+                        </div>
+                        <input type="range" id="dealProbability" min="0" max="100" step="5" value="10" disabled
+                            class="w-full accent-brand-600 opacity-75 cursor-not-allowed">
+                        <p class="text-[11px] text-slate-500 mt-1">Nilai probabilitas akan otomatis mengikuti aturan bobot stage yang Anda pilih di atas.</p>
+                    </div>
+
+                    <div class="sm:col-span-2">
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Catatan Follow-up / Next Action</label>
+                        <textarea id="dealNotes" rows="3" placeholder="Tuliskan detail kebutuhan volume, SLA, atau tindak lanjut selanjutnya..." 
+                            class="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-600"></textarea>
+                    </div>
+                </div>
+
+                <div class="pt-4 border-t border-slate-200 flex items-center justify-end gap-2">
+                    <button type="button" onclick="closeDealModal()" class="px-4 py-2 text-sm font-medium text-slate-700 bg-slate-100 rounded-lg hover:bg-slate-200 transition-colors">Batal</button>
+                    <button type="submit" class="px-5 py-2 text-sm font-semibold text-white bg-brand-600 rounded-lg hover:bg-brand-700 shadow-sm transition-colors">Simpan Prospek</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal: Edit Target -->
+    <div id="targetModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
+        <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-lg max-h-[90vh] flex flex-col animate-fade-in overflow-hidden">
+            <div class="px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+                <h3 class="text-base font-bold text-slate-900">Pengaturan Target & Bobot Probabilitas</h3>
+                <button onclick="closeTargetModal()" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200 transition-colors">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+            <form onsubmit="saveTarget(event)" class="p-6 space-y-5 overflow-y-auto">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1.5">Nominal Target Pipeline (IDR)</label>
+                    <input type="number" id="targetInput" required min="1000000" step="1000000" 
+                        class="w-full px-3.5 py-2.5 text-sm font-semibold border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-600">
+                    <p class="text-xs text-slate-500 mt-1.5">Digunakan untuk menghitung persentase pencapaian Closed Won.</p>
+                </div>
+
+                <div class="border-t border-slate-200 pt-4">
+                    <div class="flex items-center justify-between mb-3">
+                        <label class="block text-xs font-bold text-slate-800 uppercase tracking-wider">Bobot Probabilitas Default per Stage (%)</label>
+                        <button type="button" onclick="resetDefaultProbabilitiesInModal()" class="text-[11px] font-medium text-brand-600 hover:underline">Reset Default</button>
+                    </div>
+                    <div id="stageProbConfigList" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <!-- Rendered dynamically -->
+                    </div>
+                    <p class="text-[11px] text-slate-500 mt-2.5">Saat disimpan, semua prospek yang ada akan otomatis dihitung ulang probabilitas & Weighted Pipeline-nya.</p>
+                </div>
+
+                <div class="flex justify-end gap-2 pt-3 border-t border-slate-200">
+                    <button type="button" onclick="closeTargetModal()" class="px-4 py-2 text-sm font-medium text-slate-700 bg-slate-100 rounded-lg hover:bg-slate-200">Batal</button>
+                    <button type="submit" class="px-4 py-2 text-sm font-semibold text-white bg-brand-600 rounded-lg hover:bg-brand-700">Simpan & Hitung Ulang</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal: Delete Confirmation -->
+    <div id="deleteModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
+        <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-sm animate-fade-in p-6 text-center">
+            <div class="w-12 h-12 rounded-full bg-red-100 text-red-600 flex items-center justify-center mx-auto mb-4">
+                <i data-lucide="trash-2" class="w-6 h-6"></i>
+            </div>
+            <h3 class="text-base font-bold text-slate-900 mb-1">Hapus Prospek?</h3>
+            <p class="text-xs text-slate-500 mb-5">Apakah Anda yakin ingin menghapus <strong id="deleteCompanyName" class="text-slate-800"></strong>? Tindakan ini tidak dapat dibatalkan.</p>
+            <div class="flex items-center justify-center gap-2">
+                <button onclick="closeDeleteModal()" class="flex-1 px-4 py-2 text-sm font-medium text-slate-700 bg-slate-100 rounded-lg hover:bg-slate-200">Batal</button>
+                <button onclick="confirmDeleteDeal()" class="flex-1 px-4 py-2 text-sm font-semibold text-white bg-red-600 rounded-lg hover:bg-red-700">Ya, Hapus</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal: Deal Detail & Progress Notes -->
+    <div id="detailModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4" onclick="if(event.target === this) closeDetailModal()">
+        <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-lg animate-fade-in overflow-hidden">
+            <div class="px-6 py-4 border-b border-slate-200 bg-slate-50 flex items-start justify-between gap-3">
+                <div>
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <h3 id="detailCompany" class="text-lg font-bold text-slate-900 leading-tight">-</h3>
+                        <span id="detailStageBadge" class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold border">-</span>
+                    </div>
+                    <p id="detailPicContact" class="text-xs text-slate-500 mt-1">-</p>
+                </div>
+                <button type="button" onclick="closeDetailModal()" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200 transition-colors shrink-0">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+            <div class="p-6 space-y-4">
+                <div class="grid grid-cols-2 gap-3 text-xs">
+                    <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                        <span class="text-slate-500 block mb-0.5">Layanan</span>
+                        <div id="detailService">-</div>
+                    </div>
+                    <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                        <span class="text-slate-500 block mb-0.5">Target Closing</span>
+                        <strong id="detailClosingDate" class="text-slate-900 text-sm">-</strong>
+                    </div>
+                    <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                        <span class="text-slate-500 block mb-0.5">Estimasi / Bulan</span>
+                        <strong id="detailValue" class="text-slate-900 text-sm">-</strong>
+                    </div>
+                    <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                        <span class="text-slate-500 block mb-0.5">Probabilitas (Weighted)</span>
+                        <strong id="detailProbWeighted" class="text-slate-900 text-sm">-</strong>
+                    </div>
+                </div>
+
+                <div>
+                    <h4 class="text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5 flex items-center gap-1.5">
+                        <i data-lucide="clipboard-list" class="w-3.5 h-3.5 text-brand-600"></i>
+                        Catatan Progress / Next Action
+                    </h4>
+                    <div id="detailNotes" class="p-4 rounded-xl bg-amber-50/60 border border-amber-200/80 text-sm text-slate-800 whitespace-pre-line leading-relaxed min-h-[88px]">-</div>
+                </div>
+
+                <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+                    <button type="button" onclick="closeDetailModal()" class="px-4 py-2 text-sm font-medium text-slate-700 bg-slate-100 rounded-lg hover:bg-slate-200 transition-colors">Tutup</button>
+                    <button type="button" id="detailEditBtn" class="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-white bg-brand-600 rounded-lg hover:bg-brand-700 shadow-sm transition-colors">
+                        <i data-lucide="edit-3" class="w-4 h-4"></i>
+                        Edit Prospek
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal: Safe Reset Confirmation -->
+    <div id="resetModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4">
+        <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-md animate-fade-in overflow-hidden">
+            <div class="px-6 py-4 border-b border-red-100 bg-red-50 flex items-center justify-between">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-9 h-9 rounded-xl bg-red-100 text-red-600 flex items-center justify-center">
+                        <i data-lucide="alert-triangle" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-base font-bold text-red-900">Konfirmasi Reset Data</h3>
+                        <p class="text-[11px] text-red-700">Tindakan ini akan mengganti seluruh pipeline Anda</p>
+                    </div>
+                </div>
+                <button onclick="closeResetModal()" class="p-1.5 rounded-lg text-red-400 hover:text-red-700 hover:bg-red-100 transition-colors">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+            <div class="p-6 space-y-4">
+                <div class="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 leading-relaxed">
+                    Saat ini terdapat <strong id="resetDealCount" class="font-extrabold">0 prospek</strong> di dashboard Anda. Melanjutkan reset akan mengganti semua data tersebut dengan data demo awal.
+                    <br><span class="text-amber-700 mt-1 block">Tenang, sistem akan otomatis menyimpan <em>snapshot backup</em> sebelum reset sehingga Anda tetap bisa mengurungkannya.</span>
+                </div>
+
+                <!-- Quick Backup Button inside Modal -->
+                <button type="button" onclick="exportBackupJSON()" class="w-full py-2.5 px-3 rounded-xl border border-sky-200 bg-sky-50 hover:bg-sky-100 text-sky-800 text-xs font-semibold flex items-center justify-center gap-2 transition-colors">
+                    <i data-lucide="download-cloud" class="w-4 h-4"></i>
+                    Download Backup JSON Dulu
+                </button>
+
+                <!-- Confirmation Safeguards -->
+                <div class="space-y-3 pt-1">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Ketik <code class="px-1.5 py-0.5 rounded bg-slate-100 text-red-600 font-bold">RESET</code> untuk mengonfirmasi:</label>
+                        <input type="text" id="resetConfirmInput" oninput="validateResetConfirmation()" placeholder="Ketik RESET"
+                            class="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500/20 focus:border-red-500 uppercase tracking-wider font-semibold">
+                    </div>
+                    <label class="flex items-start gap-2.5 cursor-pointer select-none">
+                        <input type="checkbox" id="resetConfirmCheckbox" onchange="validateResetConfirmation()" class="mt-0.5 w-4 h-4 rounded border-slate-300 text-red-600 focus:ring-red-500">
+                        <span class="text-xs text-slate-600">Saya mengerti data saat ini akan diganti dengan data demo.</span>
+                    </label>
+                </div>
+
+                <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+                    <button type="button" onclick="closeResetModal()" class="px-4 py-2 text-sm font-medium text-slate-700 bg-slate-100 rounded-lg hover:bg-slate-200 transition-colors">Batal</button>
+                    <button type="button" id="confirmResetBtn" onclick="executeResetDemoData()" disabled
+                        class="px-4 py-2 text-sm font-semibold text-white bg-red-600 rounded-lg hover:bg-red-700 disabled:opacity-40 disabled:cursor-not-allowed transition-all shadow-sm">
+                        Ya, Reset ke Data Demo
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Undo Reset Banner -->
+    <div id="undoResetBanner" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-50 w-[92%] max-w-xl bg-slate-900 text-white rounded-2xl shadow-2xl border border-slate-700 px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-fade-in">
+        <div class="flex items-center gap-3 text-xs sm:text-sm">
+            <div class="w-8 h-8 rounded-lg bg-amber-500/20 text-amber-400 flex items-center justify-center shrink-0">
+                <i data-lucide="history" class="w-4 h-4"></i>
+            </div>
+            <div>
+                <p class="font-semibold">Data berhasil direset ke demo.</p>
+                <p class="text-[11px] text-slate-300">Salah pencet? Pulihkan data terakhir Anda sekarang.</p>
+            </div>
+        </div>
+        <div class="flex items-center gap-2 shrink-0 justify-end">
+            <button type="button" onclick="restoreLastBackup()" class="px-3.5 py-1.5 text-xs font-bold bg-amber-500 hover:bg-amber-400 text-slate-950 rounded-lg transition-colors shadow-sm">
+                Urungkan Reset / Pulihkan Data
+            </button>
+            <button type="button" onclick="hideUndoBanner()" class="p-1 text-slate-400 hover:text-white rounded-lg" title="Tutup">
+                <i data-lucide="x" class="w-4 h-4"></i>
+            </button>
+        </div>
+    </div>
+
+    <!-- Toast Notification Container -->
+    <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <script>
+        // --- CONFIGURATION & INITIAL DATA ---
+        const STORAGE_KEY_DEALS = 'sicepat_crm_deals_v2';
+        const STORAGE_KEY_TARGET = 'sicepat_crm_target_v2';
+        const STORAGE_KEY_PROBS = 'sicepat_crm_stage_probs_v2';
+        const STORAGE_KEY_LAST_BACKUP = 'sicepat_crm_last_backup';
+
+        const STAGES = [
+            { id: 'Qualification', label: 'Qualification', color: '#0ea5e9', bg: 'bg-sky-50', text: 'text-sky-700', border: 'border-sky-200' },
+            { id: 'Proposal', label: 'Proposal / Rate Card', color: '#f59e0b', bg: 'bg-amber-50', text: 'text-amber-700', border: 'border-amber-200' },
+            { id: 'Negotiation', label: 'Negotiation / PKS', color: '#8b5cf6', bg: 'bg-violet-50', text: 'text-violet-700', border: 'border-violet-200' },
+            { id: 'Closed-Won', label: 'Closed Won', color: '#10b981', bg: 'bg-emerald-50', text: 'text-emerald-700', border: 'border-emerald-200' },
+            { id: 'Closed-Lost', label: 'Closed Lost', color: '#ef4444', bg: 'bg-red-50', text: 'text-red-700', border: 'border-red-200' }
+        ];
+
+        const DEFAULT_STAGE_PROBS = {
+            'Qualification': 25,
+            'Proposal': 50,
+            'Negotiation': 75,
+            'Closed-Won': 100,
+            'Closed-Lost': 0
+        };
+
+        const DEFAULT_DEALS = [
+            {
+                id: 'deal-1',
+                company: 'PT Family Herbal Nusantara',
+                pic: 'Budi Santoso',
+                contact: '0812-3456-7890',
+                service: 'Express/Reguler',
+                value: 85000000,
+                stage: 'Negotiation',
+                closingDate: '2026-12-30',
+                probability: 75,
+                notes: 'Review draft PKS untuk pengiriman seluruh Jawa & Bali. Menunggu approval diskon volume.'
+            },
+            {
+                id: 'deal-2',
+                company: 'PT Sinar Logistik Abadi',
+                pic: 'Andi Wijaya',
+                contact: 'andi@sinarlogistik.co.id',
+                service: 'Cargo/Koli Besar',
+                value: 120000000,
+                stage: 'Proposal',
+                closingDate: '2027-01-10',
+                probability: 50,
+                notes: 'Rate card cargo sudah dikirim. Follow-up perbandingan tarif rute Jakarta-Makassar.'
+            },
+            {
+                id: 'deal-3',
+                company: 'Kopi Kenangan Retail Hub',
+                pic: 'Rina Marlina',
+                contact: '0813-8877-6655',
+                service: 'Corporate/API',
+                value: 95000000,
+                stage: 'Closed-Won',
+                closingDate: '2026-12-20',
+                probability: 100,
+                notes: 'Integrasi API resi otomatis selesai. Go-live distribusi bahan baku ke 25 cabang.'
+            },
+            {
+                id: 'deal-4',
+                company: 'CV Berkah Fashion Store',
+                pic: 'Dewi Lestari',
+                contact: '0817-2233-4455',
+                service: 'Express/Reguler',
+                value: 45000000,
+                stage: 'Proposal',
+                closingDate: '2027-01-15',
+                probability: 50,
+                notes: 'Simulasi pickup harian 300 paket/hari. Menunggu jadwal meeting dengan owner.'
+            },
+            {
+                id: 'deal-5',
+                company: 'PT Karya Medika Utama',
+                pic: 'Dr. Hendra Pratama',
+                contact: 'hendra@karyamedika.id',
+                service: 'Cargo/Koli Besar',
+                value: 60000000,
+                stage: 'Qualification',
+                closingDate: '2027-01-20',
+                probability: 25,
+                notes: 'Discovery call selesai. PIC meminta company profile & SLA untuk pengiriman dokumen & spare part.'
+            },
+            {
+                id: 'deal-6',
+                company: 'Suzuki Spare Parts Center',
+                pic: 'Bambang Suryadi',
+                contact: 'bambang@suzuki-parts.id',
+                service: 'Corporate/API',
+                value: 165000000,
+                stage: 'Closed-Won',
+                closingDate: '2026-12-18',
+                probability: 100,
+                notes: 'Deal untuk distribusi suku cadang ke 40+ dealer resmi area Jabodetabek.'
+            },
+            {
+                id: 'deal-7',
+                company: 'CV Mandiri Elektronik',
+                pic: 'Siti Rahma',
+                contact: '0815-9988-7766',
+                service: 'Express/Reguler',
+                value: 32000000,
+                stage: 'Qualification',
+                closingDate: '2027-02-01',
+                probability: 25,
+                notes: 'Prospek inbound dari webinar logistik. Belum sempat dihubungi via telepon.'
+            },
+            {
+                id: 'deal-8',
+                company: 'PT Prima Tekstil Jaya',
+                pic: 'Yudi Kurniawan',
+                contact: 'yudi@primatekstil.com',
+                service: 'Cargo/Koli Besar',
+                value: 70000000,
+                stage: 'Closed-Lost',
+                closingDate: '2026-12-15',
+                probability: 0,
+                notes: 'Kalah harga dengan kompetitor untuk pengiriman koli > 50kg rute Bandung-Surabaya.'
+            }
+        ];
+
+        // --- STATE ---
+        let deals = [];
+        let targetAmount = 400000000;
+        let stageProbabilities = { ...DEFAULT_STAGE_PROBS };
+        let currentView = 'kanban';
+        let chartMetric = 'value'; // 'value' | 'count'
+        let stageChartInstance = null;
+        let serviceChartInstance = null;
+        let dealIdToDelete = null;
+        let draggedDealId = null;
+
+        // --- INITIALIZATION ---
+        document.addEventListener('DOMContentLoaded', () => {
+            loadData();
+            setupEventListeners();
+            renderAll();
+        });
+
+        function getStageProb(stageId) {
+            return stageProbabilities[stageId] !== undefined ? Number(stageProbabilities[stageId]) : 0;
+        }
+
+        function loadData() {
+            try {
+                const storedProbs = localStorage.getItem(STORAGE_KEY_PROBS);
+                stageProbabilities = storedProbs ? { ...DEFAULT_STAGE_PROBS, ...JSON.parse(storedProbs) } : { ...DEFAULT_STAGE_PROBS };
+
+                // Migrate legacy 'Lead' deals to 'Qualification' and sync probabilities
+                deals = deals.map(d => {
+                    const normalizedStage = d.stage === 'Lead' ? 'Qualification' : d.stage;
+                    return { ...d, stage: normalizedStage, probability: getStageProb(normalizedStage) };
+                });
+
+                const storedTarget = localStorage.getItem(STORAGE_KEY_TARGET);
+                targetAmount = storedTarget ? parseFloat(storedTarget) : 400000000;
+            } catch (e) {
+                stageProbabilities = { ...DEFAULT_STAGE_PROBS };
+                deals = [...DEFAULT_DEALS];
+                targetAmount = 400000000;
+            }
+        }
+
+        function persistData() {
+            try {
+                localStorage.setItem(STORAGE_KEY_DEALS, JSON.stringify(deals));
+                localStorage.setItem(STORAGE_KEY_TARGET, String(targetAmount));
+                localStorage.setItem(STORAGE_KEY_PROBS, JSON.stringify(stageProbabilities));
+            } catch (e) {
+                showToast('Gagal menyimpan ke penyimpanan lokal.', 'error');
+            }
+        }
+
+        function setupEventListeners() {
+            document.getElementById('searchInput').addEventListener('input', renderAll);
+            document.getElementById('stageFilter').addEventListener('change', renderAll);
+            // Close Data & Backup dropdown when clicking outside
+            document.addEventListener('click', (e) => {
+                const container = document.getElementById('dataMenuContainer');
+                if (container && !container.contains(e.target)) {
+                    closeDataMenu();
+                }
+            });
+        }
+
+        // --- VIEW SWITCHER ---
+        function switchView(view) {
+            currentView = view;
+            const kanbanView = document.getElementById('kanbanView');
+            const tableView = document.getElementById('tableView');
+            const tabKanban = document.getElementById('tabKanban');
+            const tabTable = document.getElementById('tabTable');
+
+            if (view === 'kanban') {
+                kanbanView.classList.remove('hidden');
+                tableView.classList.add('hidden');
+                tabKanban.className = 'inline-flex items-center gap-2 px-3.5 py-2 text-sm font-semibold rounded-lg bg-slate-900 text-white shadow-sm transition-all';
+                tabTable.className = 'inline-flex items-center gap-2 px-3.5 py-2 text-sm font-semibold rounded-lg text-slate-600 hover:bg-slate-200/70 transition-all';
+            } else {
+                kanbanView.classList.add('hidden');
+                tableView.classList.remove('hidden');
+                tabTable.className = 'inline-flex items-center gap-2 px-3.5 py-2 text-sm font-semibold rounded-lg bg-slate-900 text-white shadow-sm transition-all';
+                tabKanban.className = 'inline-flex items-center gap-2 px-3.5 py-2 text-sm font-semibold rounded-lg text-slate-600 hover:bg-slate-200/70 transition-all';
+            }
+        }
+
+        // --- FILTERING & HELPERS ---
+        function getFilteredDeals() {
+            const query = (document.getElementById('searchInput').value || '').toLowerCase().trim();
+            const stageVal = document.getElementById('stageFilter').value;
+
+            return deals.filter(d => {
+                const matchStage = stageVal === 'ALL' || d.stage === stageVal;
+                const matchQuery = !query ||
+                    (d.company || '').toLowerCase().includes(query) ||
+                    (d.pic || '').toLowerCase().includes(query) ||
+                    (d.contact || '').toLowerCase().includes(query) ||
+                    (d.service || '').toLowerCase().includes(query);
+                return matchStage && matchQuery;
+            });
+        }
+
+        function getStageMeta(stageId) {
+            return STAGES.find(s => s.id === stageId) || STAGES[0];
+        }
+
+        function getServiceBadge(service) {
+            const styles = {
+                'Express/Reguler': 'bg-red-50 text-red-700 border-red-200',
+                'Cargo/Koli Besar': 'bg-amber-50 text-amber-700 border-amber-200',
+                'Corporate/API': 'bg-indigo-50 text-indigo-700 border-indigo-200'
+            };
+            const cls = styles[service] || 'bg-slate-100 text-slate-700 border-slate-200';
+            return `<span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold border ${cls}">${escapeHTML(service)}</span>`;
+        }
+
+        function formatIDR(num) {
+            return 'Rp ' + Number(num || 0).toLocaleString('id-ID');
+        }
+
+        function formatCompactIDR(num) {
+            const n = Number(num || 0);
+            if (n >= 1000000000) return 'Rp ' + (n / 1000000000).toFixed(1).replace('.0', '') + ' M';
+            if (n >= 1000000) return 'Rp ' + (n / 1000000).toFixed(1).replace('.0', '') + ' Jt';
+            return formatIDR(n);
+        }
+
+        function formatDate(dateStr) {
+            if (!dateStr) return '-';
+            const d = new Date(dateStr + 'T00:00:00');
+            if (isNaN(d.getTime())) return dateStr;
+            return d.toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
+        }
+
+        function updateStageFilterOptions() {
+            const select = document.getElementById('stageFilter');
+            if (!select) return;
+            const current = select.value;
+            select.innerHTML = `<option value="ALL">Semua Stage</option>` +
+                STAGES.map(s => `<option value="${s.id}">${s.label} (${getStageProb(s.id)}%)</option>`).join('');
+            select.value = current || 'ALL';
+        }
+
+        function renderProbLegend() {
+            const container = document.getElementById('probLegendItems');
+            if (!container) return;
+            container.innerHTML = STAGES.map(s => `
+                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border ${s.bg} ${s.text} ${s.border} font-medium">
+                    <span class="w-1.5 h-1.5 rounded-full" style="background-color:${s.color}"></span>
+                    ${s.label.split(' / ')[0]}: <strong>${getStageProb(s.id)}%</strong>
+                </span>
+            `).join('');
+        }
+
+        // --- KPI CALCULATIONS ---
+        function updateKPIs(allDeals) {
+            const totalPipeline = allDeals.reduce((sum, d) => sum + Number(d.value || 0), 0);
+            const wonDeals = allDeals.filter(d => d.stage === 'Closed-Won');
+            const lostDeals = allDeals.filter(d => d.stage === 'Closed-Lost');
+            const activeDeals = allDeals.filter(d => d.stage !== 'Closed-Won' && d.stage !== 'Closed-Lost');
+            const closedWonValue = wonDeals.reduce((sum, d) => sum + Number(d.value || 0), 0);
+            const weightedValue = allDeals.reduce((sum, d) => sum + (Number(d.value || 0) * (Number(d.probability || 0) / 100)), 0);
+
+            const targetPct = targetAmount > 0 ? Math.min(100, Math.round((closedWonValue / targetAmount) * 100)) : 0;
+            const totalClosed = wonDeals.length + lostDeals.length;
+            const winRate = totalClosed > 0 ? Math.round((wonDeals.length / totalClosed) * 100) : 0;
+
+            document.getElementById('kpiTotalPipeline').textContent = formatCompactIDR(totalPipeline);
+            document.getElementById('kpiTotalDealsCount').textContent = allDeals.length;
+            document.getElementById('kpiClosedWon').textContent = formatCompactIDR(closedWonValue);
+            document.getElementById('kpiWonDealsCount').textContent = wonDeals.length;
+            document.getElementById('kpiTargetAmount').textContent = formatCompactIDR(targetAmount);
+            document.getElementById('kpiTargetPercent').textContent = `${targetPct}%`;
+            document.getElementById('kpiTargetBar').style.width = `${targetPct}%`;
+            document.getElementById('kpiWinRate').textContent = `${winRate}%`;
+            document.getElementById('kpiActiveDeals').textContent = activeDeals.length;
+            document.getElementById('kpiWeightedValue').textContent = `W: ${formatCompactIDR(weightedValue)}`;
+        }
+
+        // --- CHARTS (CHART.JS) ---
+        function setChartMetric(metric) {
+            chartMetric = metric;
+            const btnVal = document.getElementById('chartMetricValue');
+            const btnCnt = document.getElementById('chartMetricCount');
+            if (metric === 'value') {
+                btnVal.className = 'px-2.5 py-1 rounded-md bg-white text-slate-900 shadow-sm transition-all';
+                btnCnt.className = 'px-2.5 py-1 rounded-md text-slate-600 hover:text-slate-900 transition-all';
+            } else {
+                btnCnt.className = 'px-2.5 py-1 rounded-md bg-white text-slate-900 shadow-sm transition-all';
+                btnVal.className = 'px-2.5 py-1 rounded-md text-slate-600 hover:text-slate-900 transition-all';
+            }
+            renderCharts(deals);
+        }
+
+        function renderCharts(allDeals) {
+            const stageCtx = document.getElementById('stageChart');
+            const serviceCtx = document.getElementById('serviceChart');
+            if (!stageCtx || !serviceCtx) return;
+
+            const stageLabels = STAGES.map(s => s.label.split(' / ')[0]);
+            const stageColors = STAGES.map(s => s.color);
+            const stageData = STAGES.map(s => {
+                const matching = allDeals.filter(d => d.stage === s.id);
+                if (chartMetric === 'count') return matching.length;
+                return Math.round(matching.reduce((sum, d) => sum + Number(d.value || 0), 0) / 1000000);
+            });
+
+            if (stageChartInstance) stageChartInstance.destroy();
+            stageChartInstance = new Chart(stageCtx, {
+                type: 'bar',
+                data: {
+                    labels: stageLabels,
+                    datasets: [{
+                        label: chartMetric === 'count' ? 'Jumlah Deal' : 'Nilai (Juta IDR)',
+                        data: stageData,
+                        backgroundColor: stageColors,
+                        borderRadius: 8,
+                        maxBarThickness: 48
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        y: { beginAtZero: true, grid: { color: '#f1f5f9' } },
+                        x: { grid: { display: false } }
+                    }
+                }
+            });
+
+            const services = ['Express/Reguler', 'Cargo/Koli Besar', 'Corporate/API'];
+            const serviceData = services.map(srv =>
+                Math.round(allDeals.filter(d => d.service === srv).reduce((sum, d) => sum + Number(d.value || 0), 0) / 1000000)
+            );
+
+            if (serviceChartInstance) serviceChartInstance.destroy();
+            serviceChartInstance = new Chart(serviceCtx, {
+                type: 'doughnut',
+                data: {
+                    labels: services,
+                    datasets: [{
+                        data: serviceData,
+                        backgroundColor: ['#dc2626', '#f59e0b', '#4f46e5'],
+                        borderWidth: 2,
+                        borderColor: '#ffffff'
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } }
+                    },
+                    cutout: '62%'
+                }
+            });
+        }
+
+        // --- RENDER ORCHESTRATION ---
+        function renderAll() {
+            const filtered = getFilteredDeals();
+            updateStageFilterOptions();
+            renderProbLegend();
+            updateKPIs(deals); // KPIs always reflect overall pipeline health
+            renderCharts(deals);
+            renderKanban(filtered);
+            renderTable(filtered);
+            updateBackupMenuState();
+            lucide.createIcons();
+        }
+
+        // --- KANBAN BOARD ---
+        function renderKanban(filteredDeals) {
+            const board = document.getElementById('kanbanBoard');
+            board.innerHTML = '';
+
+            STAGES.forEach(stage => {
+                const colDeals = filteredDeals.filter(d => d.stage === stage.id);
+                const colTotal = colDeals.reduce((sum, d) => sum + Number(d.value || 0), 0);
+
+                const colEl = document.createElement('div');
+                colEl.className = 'w-[290px] shrink-0 bg-slate-100/80 rounded-xl p-2.5 flex flex-col border border-slate-200/80 transition-colors';
+                colEl.setAttribute('data-stage', stage.id);
+
+                // Drag events for column
+                colEl.addEventListener('dragover', e => {
+                    e.preventDefault();
+                    colEl.classList.add('drag-over');
+                });
+                colEl.addEventListener('dragleave', () => {
+                    colEl.classList.remove('drag-over');
+                });
+                colEl.addEventListener('drop', e => {
+                    e.preventDefault();
+                    colEl.classList.remove('drag-over');
+                    if (draggedDealId) {
+                        moveDealStage(draggedDealId, stage.id);
+                        draggedDealId = null;
+                    }
+                });
+
+                colEl.innerHTML = `
+                    <div class="flex items-center justify-between px-1.5 pb-2.5 mb-2 border-b border-slate-200/80">
+                        <div class="flex items-center gap-2">
+                            <span class="w-2.5 h-2.5 rounded-full" style="background-color: ${stage.color}"></span>
+                            <h3 class="text-xs font-bold text-slate-800 uppercase tracking-wide">${stage.label}</h3>
+                            <span class="px-1.5 py-0.5 text-[10px] font-bold bg-white text-slate-600 rounded-md border border-slate-200">${colDeals.length}</span>
+                        </div>
+                        <span class="text-[11px] font-semibold text-slate-500">${formatCompactIDR(colTotal)}</span>
+                    </div>
+                    <div class="flex-1 space-y-2.5 min-h-[120px]">
+                        ${colDeals.length === 0 ? `<div class="h-24 flex items-center justify-center text-xs text-slate-400 border border-dashed border-slate-300 rounded-lg">Kosong</div>` : ''}
+                        ${colDeals.map(deal => createKanbanCardHTML(deal)).join('')}
+                    </div>
+                `;
+
+                board.appendChild(colEl);
+            });
+
+            // Attach drag events to cards
+            document.querySelectorAll('.kanban-card').forEach(card => {
+                card.addEventListener('dragstart', e => {
+                    draggedDealId = card.getAttribute('data-id');
+                    setTimeout(() => card.classList.add('dragging'), 0);
+                });
+                card.addEventListener('dragend', () => {
+                    card.classList.remove('dragging');
+                    draggedDealId = null;
+                });
+            });
+        }
+
+        function createKanbanCardHTML(deal) {
+            return `
+                <div class="kanban-card bg-white rounded-xl p-3.5 border border-slate-200 shadow-xs hover:shadow-md hover:border-slate-300 transition-all cursor-grab active:cursor-grabbing group"
+                     draggable="true" data-id="${deal.id}">
+                    <div class="flex items-start justify-between gap-2 mb-2">
+                        <h4 class="text-sm font-bold text-slate-900 leading-snug group-hover:text-brand-600 transition-colors">${escapeHTML(deal.company)}</h4>
+                        <div class="flex items-center gap-0.5 shrink-0 opacity-70 group-hover:opacity-100">
+                            <button onclick="openDealModal('${deal.id}')" class="p-1 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded" title="Edit">
+                                <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+                            </button>
+                            <button onclick="openDeleteModal('${deal.id}')" class="p-1 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded" title="Hapus">
+                                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="flex items-center justify-between mb-2.5">
+                        ${getServiceBadge(deal.service)}
+                        <span class="text-xs font-extrabold text-slate-900">${formatCompactIDR(deal.value)}</span>
+                    </div>
+
+                    <div class="text-[11px] text-slate-500 space-y-1 mb-3">
+                        <div class="flex items-center gap-1.5">
+                            <i data-lucide="user" class="w-3 h-3 text-slate-400"></i>
+                            <span class="truncate">${escapeHTML(deal.pic)}</span>
+                        </div>
+                        <div class="flex items-center gap-1.5">
+                            <i data-lucide="calendar" class="w-3 h-3 text-slate-400"></i>
+                            <span>Target: ${formatDate(deal.closingDate)}</span>
+                        </div>
+                    </div>
+
+                    ${deal.notes ? `<p class="text-[11px] text-slate-600 bg-slate-50 p-2 rounded-lg border border-slate-100 line-clamp-2 mb-2.5">${escapeHTML(deal.notes)}</p>` : ''}
+
+                    <div class="flex items-center justify-between pt-2 border-t border-slate-100">
+                        <span class="text-[10px] font-semibold text-slate-500">Prob: <strong class="text-slate-700">${deal.probability}%</strong></span>
+                        <select onchange="moveDealStage('${deal.id}', this.value)" 
+                            class="text-[10px] font-semibold bg-slate-100 border border-slate-200 rounded px-1.5 py-0.5 text-slate-700 focus:outline-none focus:border-brand-500">
+                            ${STAGES.map(s => `<option value="${s.id}" ${deal.stage === s.id ? 'selected' : ''}>${s.label}</option>`).join('')}
+                        </select>
+                    </div>
+                </div>
+            `;
+        }
+
+        // --- TABLE VIEW ---
+        function renderTable(filteredDeals) {
+            const tbody = document.getElementById('tableBody');
+            const emptyState = document.getElementById('tableEmptyState');
+
+            if (filteredDeals.length === 0) {
+                tbody.innerHTML = '';
+                emptyState.classList.remove('hidden');
+                return;
+            }
+            emptyState.classList.add('hidden');
+
+            tbody.innerHTML = filteredDeals.map(deal => {
+                const st = getStageMeta(deal.stage);
+                return `
+                    <tr class="hover:bg-slate-50/80 transition-colors">
+                        <td class="px-5 py-3.5">
+                            <button type="button" onclick="openDetailModal('${deal.id}')" class="text-left group focus:outline-none">
+                                <div class="font-bold text-slate-900 group-hover:text-brand-600 group-hover:underline transition-colors flex items-center gap-1.5">
+                                    <span>${escapeHTML(deal.company)}</span>
+                                    <i data-lucide="external-link" class="w-3 h-3 text-slate-400 group-hover:text-brand-600 opacity-0 group-hover:opacity-100 transition-opacity"></i>
+                                </div>
+                                ${deal.notes ? `<div class="text-xs text-slate-500 truncate max-w-[260px]" title="${escapeHTML(deal.notes)}">${escapeHTML(deal.notes)}</div>` : `<div class="text-xs text-slate-400 italic">Klik untuk lihat detail & catatan</div>`}
+                            </button>
+                        </td>
+                        <td class="px-5 py-3.5">
+                            <div class="font-medium text-slate-800">${escapeHTML(deal.pic)}</div>
+                            <div class="text-xs text-slate-500">${escapeHTML(deal.contact)}</div>
+                        </td>
+                        <td class="px-5 py-3.5">${getServiceBadge(deal.service)}</td>
+                        <td class="px-5 py-3.5 text-right whitespace-nowrap">
+                            <div class="font-bold text-slate-900">${formatIDR(deal.value)}</div>
+                            <div class="text-[11px] text-slate-500 font-medium">Weighted: ${formatCompactIDR(deal.value * (deal.probability / 100))}</div>
+                        </td>
+                        <td class="px-5 py-3.5 text-center">
+                            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-bold ${st.bg} ${st.text} border ${st.border}">${deal.probability}%</span>
+                        </td>
+                        <td class="px-5 py-3.5 text-slate-600 whitespace-nowrap">${formatDate(deal.closingDate)}</td>
+                        <td class="px-5 py-3.5 whitespace-nowrap">
+                            <select onchange="moveDealStage('${deal.id}', this.value)"
+                                class="text-xs font-semibold px-2.5 py-1.5 rounded-lg border ${st.border} ${st.bg} ${st.text} focus:outline-none focus:ring-2 focus:ring-brand-500/20 cursor-pointer">
+                                ${STAGES.map(s => `<option value="${s.id}" ${deal.stage === s.id ? 'selected' : ''} class="bg-white text-slate-800">${s.label} (${getStageProb(s.id)}%)</option>`).join('')}
+                            </select>
+                        </td>
+                        <td class="px-5 py-3.5 text-right whitespace-nowrap">
+                            <div class="inline-flex items-center gap-1">
+                                <button onclick="openDealModal('${deal.id}')" class="p-1.5 text-slate-500 hover:text-brand-600 hover:bg-brand-50 rounded-lg transition-colors" title="Edit / Catatan">
+                                    <i data-lucide="edit-3" class="w-4 h-4"></i>
+                                </button>
+                                <button onclick="openDeleteModal('${deal.id}')" class="p-1.5 text-slate-500 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors" title="Hapus">
+                                    <i data-lucide="trash-2" class="w-4 h-4"></i>
+                                </button>
+                            </div>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        // --- DEAL ACTIONS (CRUD) ---
+        function syncModalProbability() {
+            const stage = document.getElementById('dealStage').value;
+            const autoProb = getStageProb(stage);
+            document.getElementById('dealProbability').value = autoProb;
+            document.getElementById('probValueLabel').textContent = autoProb + '%';
+        }
+
+        function moveDealStage(dealId, newStage) {
+            const idx = deals.findIndex(d => d.id === dealId);
+            if (idx === -1 || deals[idx].stage === newStage) return;
+
+            const oldProb = deals[idx].probability;
+            const newProb = getStageProb(newStage);
+            deals[idx].stage = newStage;
+            deals[idx].probability = newProb;
+            persistData();
+            renderAll();
+            showToast(`Stage diubah ke ${getStageMeta(newStage).label} (Prob: ${oldProb}% → ${newProb}%)`, 'info');
+        }
+
+        function openDealModal(dealId = null) {
+            const modal = document.getElementById('dealModal');
+            const form = document.getElementById('dealForm');
+            form.reset();
+
+            if (dealId) {
+                const deal = deals.find(d => d.id === dealId);
+                if (!deal) return;
+                document.getElementById('modalTitle').textContent = 'Edit Prospek';
+                document.getElementById('dealId').value = deal.id;
+                document.getElementById('dealCompany').value = deal.company;
+                document.getElementById('dealPic').value = deal.pic;
+                document.getElementById('dealContact').value = deal.contact;
+                document.getElementById('dealService').value = deal.service;
+                document.getElementById('dealValue').value = deal.value;
+                document.getElementById('dealStage').value = deal.stage;
+                document.getElementById('dealClosingDate').value = deal.closingDate;
+                document.getElementById('dealNotes').value = deal.notes || '';
+            } else {
+                document.getElementById('modalTitle').textContent = 'Tambah Prospek Baru';
+                document.getElementById('dealId').value = '';
+                document.getElementById('dealStage').value = 'Qualification';
+                const nextMonth = new Date();
+                nextMonth.setDate(nextMonth.getDate() + 30);
+                document.getElementById('dealClosingDate').value = nextMonth.toISOString().split('T')[0];
+            }
+
+            syncModalProbability();
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            lucide.createIcons();
+        }
+
+        function closeDealModal() {
+            const modal = document.getElementById('dealModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function saveDeal(e) {
+            e.preventDefault();
+            const id = document.getElementById('dealId').value;
+            const stage = document.getElementById('dealStage').value;
+            const dealData = {
+                id: id || ('deal-' + Date.now()),
+                company: document.getElementById('dealCompany').value.trim(),
+                pic: document.getElementById('dealPic').value.trim(),
+                contact: document.getElementById('dealContact').value.trim(),
+                service: document.getElementById('dealService').value,
+                value: Number(document.getElementById('dealValue').value || 0),
+                stage: stage,
+                closingDate: document.getElementById('dealClosingDate').value,
+                probability: getStageProb(stage),
+                notes: document.getElementById('dealNotes').value.trim()
+            };
+
+            if (id) {
+                const idx = deals.findIndex(d => d.id === id);
+                if (idx !== -1) deals[idx] = dealData;
+                showToast('Data prospek berhasil diperbarui.', 'success');
+            } else {
+                deals.unshift(dealData);
+                showToast('Prospek baru berhasil ditambahkan.', 'success');
+            }
+
+            persistData();
+            closeDealModal();
+            renderAll();
+        }
+
+        function openDeleteModal(dealId) {
+            const deal = deals.find(d => d.id === dealId);
+            if (!deal) return;
+            dealIdToDelete = dealId;
+            document.getElementById('deleteCompanyName').textContent = deal.company;
+            const modal = document.getElementById('deleteModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            lucide.createIcons();
+        }
+
+        function closeDeleteModal() {
+            dealIdToDelete = null;
+            const modal = document.getElementById('deleteModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function confirmDeleteDeal() {
+            if (!dealIdToDelete) return;
+            deals = deals.filter(d => d.id !== dealIdToDelete);
+            persistData();
+            closeDeleteModal();
+            renderAll();
+            showToast('Prospek berhasil dihapus.', 'info');
+        }
+
+        // --- DEAL DETAIL & PROGRESS MODAL ---
+        function openDetailModal(dealId) {
+            const deal = deals.find(d => d.id === dealId);
+            if (!deal) return;
+            const st = getStageMeta(deal.stage);
+            const weightedVal = Number(deal.value || 0) * (Number(deal.probability || 0) / 100);
+
+            document.getElementById('detailCompany').textContent = deal.company;
+            const badge = document.getElementById('detailStageBadge');
+            badge.textContent = st.label;
+            badge.className = `inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold border ${st.bg} ${st.text} ${st.border}`;
+
+            document.getElementById('detailPicContact').textContent = `PIC: ${deal.pic || '-'} • ${deal.contact || '-'}`;
+            document.getElementById('detailService').innerHTML = getServiceBadge(deal.service);
+            document.getElementById('detailClosingDate').textContent = formatDate(deal.closingDate);
+            document.getElementById('detailValue').textContent = formatIDR(deal.value);
+            document.getElementById('detailProbWeighted').textContent = `${deal.probability}% (${formatCompactIDR(weightedVal)})`;
+
+            const notesEl = document.getElementById('detailNotes');
+            if (deal.notes && deal.notes.trim()) {
+                notesEl.textContent = deal.notes;
+                notesEl.className = 'p-4 rounded-xl bg-amber-50/60 border border-amber-200/80 text-sm text-slate-800 whitespace-pre-line leading-relaxed min-h-[88px]';
+            } else {
+                notesEl.textContent = 'Belum ada catatan progress atau next action untuk prospek ini.';
+                notesEl.className = 'p-4 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-400 italic min-h-[88px]';
+            }
+
+            const editBtn = document.getElementById('detailEditBtn');
+            editBtn.onclick = () => {
+                closeDetailModal();
+                openDealModal(deal.id);
+            };
+
+            const modal = document.getElementById('detailModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            lucide.createIcons();
+        }
+
+        function closeDetailModal() {
+            const modal = document.getElementById('detailModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        // --- TARGET & PROBABILITY CONFIG MODAL ---
+        function openTargetModal() {
+            document.getElementById('targetInput').value = targetAmount;
+            const list = document.getElementById('stageProbConfigList');
+            list.innerHTML = STAGES.map(s => `
+                <div class="flex items-center justify-between gap-2 p-2.5 rounded-lg border border-slate-200 bg-slate-50">
+                    <span class="text-xs font-semibold text-slate-700 truncate">${s.label}</span>
+                    <div class="flex items-center gap-1 shrink-0">
+                        <input type="number" id="prob-cfg-${s.id}" value="${getStageProb(s.id)}" min="0" max="100" step="5"
+                            class="w-16 px-2 py-1 text-xs font-bold text-right border border-slate-300 rounded-md bg-white focus:outline-none focus:border-brand-600">
+                        <span class="text-xs text-slate-500">%</span>
+                    </div>
+                </div>
+            `).join('');
+
+            const modal = document.getElementById('targetModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            lucide.createIcons();
+        }
+
+        function closeTargetModal() {
+            const modal = document.getElementById('targetModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function resetDefaultProbabilitiesInModal() {
+            STAGES.forEach(s => {
+                const input = document.getElementById(`prob-cfg-${s.id}`);
+                if (input) input.value = DEFAULT_STAGE_PROBS[s.id];
+            });
+        }
+
+        function saveTarget(e) {
+            e.preventDefault();
+            targetAmount = Number(document.getElementById('targetInput').value || 400000000);
+            STAGES.forEach(s => {
+                const input = document.getElementById(`prob-cfg-${s.id}`);
+                if (input) {
+                    stageProbabilities[s.id] = Math.max(0, Math.min(100, Number(input.value || 0)));
+                }
+            });
+            deals = deals.map(d => ({ ...d, probability: getStageProb(d.stage) }));
+            persistData();
+            closeTargetModal();
+            renderAll();
+            showToast('Target & bobot probabilitas berhasil diperbarui.', 'success');
+        }
+
+        // --- DATA & BACKUP DROPDOWN MENU ---
+        function toggleDataMenu(e) {
+            if (e) e.stopPropagation();
+            const dropdown = document.getElementById('dataMenuDropdown');
+            dropdown.classList.toggle('hidden');
+            updateBackupMenuState();
+        }
+
+        function closeDataMenu() {
+            const dropdown = document.getElementById('dataMenuDropdown');
+            if (dropdown) dropdown.classList.add('hidden');
+        }
+
+        function updateBackupMenuState() {
+            const btn = document.getElementById('menuRestoreSnapshotBtn');
+            if (!btn) return;
+            const hasSnapshot = !!localStorage.getItem(STORAGE_KEY_LAST_BACKUP);
+            if (hasSnapshot) {
+                btn.classList.remove('hidden');
+            } else {
+                btn.classList.add('hidden');
+            }
+        }
+
+        // --- SAFE RESET MODAL & UNDO SNAPSHOT ---
+        function openResetModal() {
+            document.getElementById('resetDealCount').textContent = `${deals.length} prospek`;
+            document.getElementById('resetConfirmInput').value = '';
+            document.getElementById('resetConfirmCheckbox').checked = false;
+            document.getElementById('confirmResetBtn').disabled = true;
+            const modal = document.getElementById('resetModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            lucide.createIcons();
+        }
+
+        function closeResetModal() {
+            const modal = document.getElementById('resetModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function validateResetConfirmation() {
+            const typed = document.getElementById('resetConfirmInput').value.trim().toUpperCase();
+            const checked = document.getElementById('resetConfirmCheckbox').checked;
+            document.getElementById('confirmResetBtn').disabled = !(typed === 'RESET' || checked);
+        }
+
+        function saveLastBackupSnapshot() {
+            const snapshot = {
+                savedAt: new Date().toISOString(),
+                deals: deals,
+                targetAmount: targetAmount,
+                stageProbabilities: stageProbabilities
+            };
+            try {
+                localStorage.setItem(STORAGE_KEY_LAST_BACKUP, JSON.stringify(snapshot));
+            } catch (e) {
+                console.warn('Gagal menyimpan snapshot backup:', e);
+            }
+        }
+
+        function executeResetDemoData() {
+            // Save snapshot before overwriting
+            saveLastBackupSnapshot();
+
+            stageProbabilities = { ...DEFAULT_STAGE_PROBS };
+            deals = DEFAULT_DEALS.map(d => ({ ...d, probability: getStageProb(d.stage) }));
+            targetAmount = 400000000;
+            persistData();
+            closeResetModal();
+            renderAll();
+            showUndoBanner();
+            showToast('Data demo dimuat ulang. Snapshot sebelumnya tersimpan otomatis.', 'info');
+        }
+
+        function showUndoBanner() {
+            const banner = document.getElementById('undoResetBanner');
+            if (banner) {
+                banner.classList.remove('hidden');
+                lucide.createIcons();
+            }
+        }
+
+        function hideUndoBanner() {
+            const banner = document.getElementById('undoResetBanner');
+            if (banner) banner.classList.add('hidden');
+        }
+
+        function restoreLastBackup() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY_LAST_BACKUP);
+                if (!raw) {
+                    showToast('Tidak ada backup snapshot terakhir yang tersimpan.', 'error');
+                    return;
+                }
+                const snapshot = JSON.parse(raw);
+                if (!Array.isArray(snapshot.deals)) {
+                    showToast('Format snapshot backup tidak valid.', 'error');
+                    return;
+                }
+                stageProbabilities = { ...DEFAULT_STAGE_PROBS, ...(snapshot.stageProbabilities || {}) };
+                targetAmount = Number(snapshot.targetAmount || 400000000);
+                deals = snapshot.deals.map(d => ({ ...d, probability: getStageProb(d.stage) }));
+                persistData();
+                hideUndoBanner();
+                renderAll();
+                showToast(`Berhasil memulihkan ${deals.length} prospek dari backup terakhir!`, 'success');
+            } catch (e) {
+                showToast('Gagal memulihkan snapshot backup.', 'error');
+            }
+        }
+
+        // --- FULL BACKUP & RESTORE (JSON) ---
+        function exportBackupJSON() {
+            const payload = {
+                app: 'SiCepat Ekspres B2B CRM Pipeline Monitor',
+                version: '2.1',
+                exportedAt: new Date().toISOString(),
+                targetAmount: targetAmount,
+                stageProbabilities: stageProbabilities,
+                deals: deals
+            };
+            const jsonStr = JSON.stringify(payload, null, 2);
+            const blob = new Blob([jsonStr], { type: 'application/json;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            const timestamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+            a.href = url;
+            a.download = `SiCepat_CRM_Backup_${timestamp}.json`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            showToast('Backup JSON berhasil diunduh.', 'success');
+        }
+
+        function triggerImportJSON() {
+            const input = document.getElementById('importJsonInput');
+            if (input) {
+                input.value = '';
+                input.click();
+            }
+        }
+
+        function handleImportJSON(event) {
+            const file = event.target.files && event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const parsed = JSON.parse(e.target.result);
+                    if (!parsed || !Array.isArray(parsed.deals)) {
+                        showToast('File JSON tidak valid: data "deals" tidak ditemukan.', 'error');
+                        return;
+                    }
+                    // Save current state as snapshot before importing
+                    saveLastBackupSnapshot();
+
+                    stageProbabilities = { ...DEFAULT_STAGE_PROBS, ...(parsed.stageProbabilities || {}) };
+                    targetAmount = Number(parsed.targetAmount || 400000000);
+                    deals = parsed.deals.map(d => ({ ...d, probability: getStageProb(d.stage) }));
+                    persistData();
+                    renderAll();
+                    showUndoBanner();
+                    showToast(`Restore berhasil: ${deals.length} prospek dimuat dari JSON.`, 'success');
+                } catch (err) {
+                    showToast('Gagal membaca file JSON. Pastikan file tidak rusak.', 'error');
+                }
+            };
+            reader.readAsText(file);
+        }
+
+        // --- EXPORT TO CSV ---
+        function exportToCSV() {
+            const headers = ['Nama Perusahaan', 'PIC', 'Kontak', 'Layanan', 'Estimasi Nilai (IDR)', 'Stage', 'Probabilitas (%)', 'Weighted Value (IDR)', 'Target Closing', 'Catatan'];
+            const rows = deals.map(d => {
+                const weightedVal = Math.round(Number(d.value || 0) * (Number(d.probability || 0) / 100));
+                return [
+                    `"${(d.company || '').replace(/"/g, '""')}"`,
+                    `"${(d.pic || '').replace(/"/g, '""')}"`,
+                    `"${(d.contact || '').replace(/"/g, '""')}"`,
+                    `"${d.service}"`,
+                    d.value,
+                    `"${d.stage}"`,
+                    d.probability,
+                    weightedVal,
+                    d.closingDate,
+                    `"${(d.notes || '').replace(/"/g, '""')}"`
+                ];
+            });
+
+            const csvContent = '\uFEFF' + [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
+            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `SiCepat_CRM_Pipeline_${new Date().toISOString().split('T')[0]}.csv`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            showToast('Laporan CSV berhasil diunduh.', 'success');
+        }
+
+        // --- UTILITIES ---
+        function escapeHTML(str) {
+            return String(str || '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+        }
+
+        function showToast(message, type = 'success') {
+            const container = document.getElementById('toastContainer');
+            const toast = document.createElement('div');
+            const colors = {
+                success: 'bg-slate-900 text-white border-emerald-500',
+                error: 'bg-red-600 text-white border-red-800',
+                info: 'bg-slate-800 text-white border-sky-400'
+            };
+            toast.className = `pointer-events-auto px-4 py-2.5 rounded-xl shadow-lg border-l-4 text-xs font-medium flex items-center gap-2 animate-fade-in ${colors[type] || colors.info}`;
+            toast.textContent = message;
+            container.appendChild(toast);
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transition = 'opacity 0.3s ease';
+                setTimeout(() => toast.remove(), 300);
+            }, 3000);
+        }
+    </script>
+</body>
+</html>
