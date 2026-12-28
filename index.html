@@ -774,6 +774,14 @@
                 const storedProbs = localStorage.getItem(STORAGE_KEY_PROBS);
                 stageProbabilities = storedProbs ? { ...DEFAULT_STAGE_PROBS, ...JSON.parse(storedProbs) } : { ...DEFAULT_STAGE_PROBS };
 
+                const storedDeals = localStorage.getItem(STORAGE_KEY_DEALS);
+                if (storedDeals) {
+                    const parsedDeals = JSON.parse(storedDeals);
+                    deals = Array.isArray(parsedDeals) ? parsedDeals : [...DEFAULT_DEALS];
+                } else {
+                    deals = [...DEFAULT_DEALS];
+                }
+
                 // Migrate legacy 'Lead' deals to 'Qualification' and sync probabilities
                 deals = deals.map(d => {
                     const normalizedStage = d.stage === 'Lead' ? 'Qualification' : d.stage;
